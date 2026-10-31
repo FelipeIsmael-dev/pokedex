@@ -1,0 +1,7 @@
+node_modules/
+data/
+*.sqlite
+*.sqlite-journal
+
+# Variaveis de ambiente locais (use .env.example como modelo)
+.env

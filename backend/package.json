@@ -1,0 +1,19 @@
+{
+  "name": "pokedex-backend",
+  "version": "1.0.0",
+  "description": "BFF API for the custom Pokedex app - consumes PokeAPI and stores the user's collection in SQLite",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
