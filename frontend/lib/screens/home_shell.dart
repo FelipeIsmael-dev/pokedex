@@ -1,55 +1,104 @@
 import 'package:flutter/material.dart';
 
-import '../services/api_service.dart';
+import '../state/pokedex_controller.dart';
+import '../widgets/app_bottom_nav.dart';
+import 'comparison_screen.dart';
 import 'my_pokedex_screen.dart';
+import 'pokemon_detail_screen.dart';
 import 'search_capture_screen.dart';
 
-/// Holds the two main tabs: the saved collection and the capture screen.
-class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.api});
+class HomeTabs {
+  static const pokedex = 0;
+  static const search = 1;
+  static const details = 2;
+  static const compare = 3;
+}
 
-  final ApiService api;
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, required this.controller});
+
+  final PokedexController controller;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
-  final _pokedexKey = GlobalKey<MyPokedexScreenState>();
+  static const _items = [
+    AppNavItem('Pokédex', Icons.grid_view_outlined, Icons.grid_view_rounded),
+    AppNavItem('Buscar', Icons.manage_search_outlined, Icons.manage_search_rounded),
+    AppNavItem('Detalhes', Icons.article_outlined, Icons.article_rounded),
+    AppNavItem('Comparar', Icons.compare_arrows_outlined, Icons.compare_arrows_rounded),
+  ];
+
+  int _index = HomeTabs.pokedex;
+
+  PokedexController get _controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.load();
+  }
+
+  void _go(int index) => setState(() => _index = index);
+
+  void _openDetails(int id) {
+    _controller.focus(id);
+    _go(HomeTabs.details);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: [
-          MyPokedexScreen(key: _pokedexKey, api: widget.api),
-          SearchCaptureScreen(
-            api: widget.api,
-            // After a capture, refresh the collection and jump to it.
-            onCaptured: () {
-              _pokedexKey.currentState?.reload();
-              setState(() => _index = 0);
-            },
+    return PopScope(
+      canPop: _index == HomeTabs.pokedex,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _go(HomeTabs.pokedex);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: IndexedStack(
+            index: _index,
+            children: [
+              MyPokedexScreen(
+                controller: _controller,
+                onOpenDetails: _openDetails,
+                onAdd: () => _go(HomeTabs.search),
+                onCompare: () => _go(HomeTabs.compare),
+              ),
+              SearchCaptureScreen(
+                controller: _controller,
+                onBack: () => _go(HomeTabs.pokedex),
+                onCaptured: (pokemon) => _openDetails(pokemon.id),
+              ),
+              ListenableBuilder(
+                listenable: _controller,
+                builder: (context, _) {
+                  final pokemon = _controller.focused;
+                  return PokemonDetailScreen(
+                    key: ValueKey(pokemon?.id),
+                    controller: _controller,
+                    pokemon: pokemon,
+                    onBack: () => _go(HomeTabs.pokedex),
+                  );
+                },
+              ),
+              if (_index == HomeTabs.compare)
+                ComparisonScreen(
+                  controller: _controller,
+                  onChangeSelection: () => _go(HomeTabs.pokedex),
+                )
+              else
+                const SizedBox.shrink(),
+            ],
           ),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.catching_pokemon_outlined),
-            selectedIcon: Icon(Icons.catching_pokemon),
-            label: 'Minha Pokedex',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search_outlined),
-            selectedIcon: Icon(Icons.search),
-            label: 'Buscar e Capturar',
-          ),
-        ],
+        ),
+        bottomNavigationBar: AppBottomNav(
+          items: _items,
+          currentIndex: _index,
+          onSelected: _go,
+        ),
       ),
     );
   }

@@ -1,19 +1,30 @@
 {
   "name": "pokedex-backend",
-  "version": "1.0.0",
-  "description": "BFF API for the custom Pokedex app - consumes PokeAPI and stores the user's collection in SQLite",
+  "version": "2.0.0",
+  "description": "API REST modular da Pokédex: consome a PokéAPI e persiste a coleção do usuário em PostgreSQL",
   "main": "src/server.js",
   "type": "commonjs",
+  "private": true,
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.9.0"
   },
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "db:setup": "node --env-file-if-exists=.env src/database/scripts/setup.js",
+    "db:migrate": "node --env-file-if-exists=.env src/database/scripts/migrate.js",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2"
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.2"
   }
 }

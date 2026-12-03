@@ -1,4 +1,3 @@
-/// Payload for POST /api/my-pokemons
 class CaptureRequest {
   final String nameOrId;
   final String nickname;

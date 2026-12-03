@@ -1,77 +1,120 @@
 import 'package:flutter/material.dart';
 
-/// Label + LinearProgressIndicator + value, used on the detail and
-/// comparison screens. [max] is the scale the bar is drawn against.
+import '../models/base_stats.dart';
+import '../theme/app_theme.dart';
+import '../theme/stat_styles.dart';
+
 class StatBar extends StatelessWidget {
   const StatBar({
     super.key,
     required this.label,
     required this.value,
-    this.max = 255,
-    this.color,
-    this.highlight = false,
-    this.labelWidth = 70,
+    required this.color,
+    this.max = 200,
   });
 
   final String label;
   final int value;
+  final Color color;
   final int max;
-  final Color? color;
-  final bool highlight;
-  final double labelWidth;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final barColor = color ?? theme.colorScheme.primary;
     final fraction = max <= 0 ? 0.0 : (value / max).clamp(0.0, 1.0);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
           SizedBox(
-            width: labelWidth,
+            width: 54,
             child: Text(
               label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: highlight ? FontWeight.bold : FontWeight.normal,
-              ),
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.muted),
             ),
           ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: fraction,
-                minHeight: highlight ? 14 : 10,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(barColor),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
           SizedBox(
-            width: 44,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (highlight)
-                  const Padding(
-                    padding: EdgeInsets.only(right: 2),
-                    child: Icon(Icons.emoji_events, size: 14, color: Color(0xFFFAC000)),
-                  ),
-                Text(
-                  '$value',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: highlight ? FontWeight.bold : FontWeight.normal,
-                  ),
-                ),
-              ],
+            width: 34,
+            child: Text(
+              '$value',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
             ),
           ),
+          Expanded(child: ProgressTrack(fraction: fraction, color: color)),
         ],
       ),
+    );
+  }
+}
+
+class ProgressTrack extends StatelessWidget {
+  const ProgressTrack({
+    super.key,
+    required this.fraction,
+    required this.color,
+    this.height = 8,
+    this.reverse = false,
+  });
+
+  final double fraction;
+  final Color color;
+  final double height;
+  final bool reverse;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceTint,
+        borderRadius: BorderRadius.circular(height),
+      ),
+      alignment: reverse ? Alignment.centerRight : Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: fraction.clamp(0.0, 1.0),
+        heightFactor: 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(height),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class BaseStatsPanel extends StatelessWidget {
+  const BaseStatsPanel({super.key, required this.stats, this.title = 'Base Stats'});
+
+  final BaseStats stats;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.blueSoft,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              child: Text(
+                'Total ${stats.total} BST',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.blue),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (final stat in StatStyles.all)
+          StatBar(label: stat.short, value: stat.valueOf(stats), color: stat.color),
+      ],
     );
   }
 }

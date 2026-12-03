@@ -1,6 +1,5 @@
 import 'base_stats.dart';
 
-/// A Pokemon saved in the user's collection (GET/POST/PUT /api/my-pokemons).
 class MyPokemon {
   final int id;
   final int pokemonId;
@@ -8,6 +7,7 @@ class MyPokemon {
   final String nickname;
   final int level;
   final String notes;
+  final bool isFavorite;
   final String? spriteUrl;
   final String? artworkUrl;
   final List<String> types;
@@ -30,6 +30,7 @@ class MyPokemon {
     required this.stats,
     required this.height,
     required this.weight,
+    this.isFavorite = false,
     this.createdAt,
     this.updatedAt,
   });
@@ -42,6 +43,7 @@ class MyPokemon {
       nickname: json['nickname'] as String? ?? '',
       level: (json['level'] as num?)?.toInt() ?? 1,
       notes: json['notes'] as String? ?? '',
+      isFavorite: json['isFavorite'] as bool? ?? false,
       spriteUrl: json['spriteUrl'] as String?,
       artworkUrl: json['artworkUrl'] as String?,
       types: (json['types'] as List<dynamic>? ?? const [])
@@ -57,14 +59,19 @@ class MyPokemon {
     );
   }
 
-  /// Payload for PUT /api/my-pokemons/:id
   Map<String, dynamic> toJson() => {
         'nickname': nickname,
         'level': level,
         'notes': notes,
+        'isFavorite': isFavorite,
       };
 
-  MyPokemon copyWith({String? nickname, int? level, String? notes}) {
+  MyPokemon copyWith({
+    String? nickname,
+    int? level,
+    String? notes,
+    bool? isFavorite,
+  }) {
     return MyPokemon(
       id: id,
       pokemonId: pokemonId,
@@ -72,6 +79,7 @@ class MyPokemon {
       nickname: nickname ?? this.nickname,
       level: level ?? this.level,
       notes: notes ?? this.notes,
+      isFavorite: isFavorite ?? this.isFavorite,
       spriteUrl: spriteUrl,
       artworkUrl: artworkUrl,
       types: types,

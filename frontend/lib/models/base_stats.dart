@@ -1,4 +1,3 @@
-/// Base stats returned by the backend for a Pokemon.
 class BaseStats {
   final int hp;
   final int attack;
@@ -28,7 +27,7 @@ class BaseStats {
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, int> toJson() => {
         'hp': hp,
         'attack': attack,
         'defense': defense,
@@ -37,15 +36,7 @@ class BaseStats {
         'speed': speed,
       };
 
-  /// Label/value pairs in the order the detail screen shows them.
-  List<(String, int)> get entries => [
-        ('HP', hp),
-        ('Attack', attack),
-        ('Defense', defense),
-        ('Sp. Atk', specialAttack),
-        ('Sp. Def', specialDefense),
-        ('Speed', speed),
-      ];
+  int valueOf(String key) => toJson()[key] ?? 0;
 
   int get total =>
       hp + attack + defense + specialAttack + specialDefense + speed;

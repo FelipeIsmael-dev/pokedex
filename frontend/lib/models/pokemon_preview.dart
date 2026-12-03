@@ -1,7 +1,5 @@
 import 'base_stats.dart';
 
-/// Result of GET /api/pokemons/search/:nameOrId - a Pokemon from the PokeAPI
-/// that has not been captured yet.
 class PokemonPreview {
   final int pokemonId;
   final String name;

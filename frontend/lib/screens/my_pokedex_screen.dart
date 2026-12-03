@@ -2,39 +2,41 @@ import 'package:flutter/material.dart';
 
 import '../models/my_pokemon.dart';
 import '../services/api_service.dart';
+import '../state/pokedex_controller.dart';
+import '../theme/app_theme.dart';
 import '../theme/pokemon_types.dart';
-import '../widgets/error_view.dart';
+import '../utils/pokemon_format.dart';
+import '../widgets/app_header.dart';
+import '../widgets/badges.dart';
+import '../widgets/feedback.dart';
 import '../widgets/pokemon_sprite.dart';
+import '../widgets/release_dialog.dart';
 import '../widgets/type_chip.dart';
-import 'comparison_screen.dart';
-import 'pokemon_detail_screen.dart';
 
-/// Screen 1 - lists the saved collection (read), deletes entries and
-/// selects which Pokemons go to the comparison screen.
 class MyPokedexScreen extends StatefulWidget {
-  const MyPokedexScreen({super.key, required this.api});
+  const MyPokedexScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenDetails,
+    required this.onAdd,
+    required this.onCompare,
+  });
 
-  final ApiService api;
+  final PokedexController controller;
+  final ValueChanged<int> onOpenDetails;
+  final VoidCallback onAdd;
+  final VoidCallback onCompare;
 
   @override
-  State<MyPokedexScreen> createState() => MyPokedexScreenState();
+  State<MyPokedexScreen> createState() => _MyPokedexScreenState();
 }
 
-class MyPokedexScreenState extends State<MyPokedexScreen> {
+class _MyPokedexScreenState extends State<MyPokedexScreen> {
   final _searchController = TextEditingController();
-
-  List<MyPokemon> _all = [];
-  final Set<int> _selected = {};
-  String? _typeFilter;
   String _query = '';
-  bool _loading = true;
-  String? _error;
+  String? _typeFilter;
 
-  @override
-  void initState() {
-    super.initState();
-    reload();
-  }
+  PokedexController get _controller => widget.controller;
 
   @override
   void dispose() {
@@ -42,447 +44,711 @@ class MyPokedexScreenState extends State<MyPokedexScreen> {
     super.dispose();
   }
 
-  Future<void> reload() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final pokemons = await widget.api.fetchMyPokemons();
-      if (!mounted) return;
-      setState(() {
-        _all = pokemons;
-        // Drop selections that no longer exist.
-        _selected.removeWhere((id) => !pokemons.any((p) => p.id == id));
-        _loading = false;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.message;
-        _loading = false;
-      });
-    }
-  }
-
-  /// Applies the nickname/name search and the type filter.
-  List<MyPokemon> get _filtered {
-    final q = _query.trim().toLowerCase();
-    return _all.where((p) {
-      final matchesQuery = q.isEmpty ||
-          p.nickname.toLowerCase().contains(q) ||
-          p.name.toLowerCase().contains(q);
+  List<MyPokemon> _visible() {
+    final query = _query.trim().toLowerCase();
+    final items = _controller.pokemons.where((pokemon) {
+      final matchesQuery =
+          query.isEmpty ||
+          pokemon.nickname.toLowerCase().contains(query) ||
+          pokemon.name.toLowerCase().contains(query);
       final matchesType =
-          _typeFilter == null || p.types.contains(_typeFilter);
-      return matchesQuery && matchesType;
+          _typeFilter == null || pokemon.types.contains(_typeFilter);
+      final matchesFavorite = !_controller.onlyFavorites || pokemon.isFavorite;
+      return matchesQuery && matchesType && matchesFavorite;
     }).toList();
-  }
 
-  /// Only the types actually present in the collection are offered.
-  List<String> get _availableTypes {
-    final types = <String>{};
-    for (final p in _all) {
-      types.addAll(p.types);
+    switch (_controller.sort) {
+      case PokedexSort.recent:
+        break;
+      case PokedexSort.favorites:
+        items.sort(
+          (a, b) => (b.isFavorite ? 1 : 0).compareTo(a.isFavorite ? 1 : 0),
+        );
+      case PokedexSort.level:
+        items.sort((a, b) => b.level.compareTo(a.level));
+      case PokedexSort.name:
+        items.sort((a, b) => a.name.compareTo(b.name));
     }
-    final sorted = PokemonTypes.quickFilters
-        .where(types.contains)
-        .toList();
-    return sorted;
+    return items;
   }
 
-  Future<void> _confirmDelete(MyPokemon pokemon) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
-        title: const Text('Remover da colecao?'),
-        content: Text(
-          '${pokemon.nickname} (${pokemon.name}) sera removido '
-          'definitivamente da sua Pokedex.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remover'),
-          ),
-        ],
-      ),
-    );
+  List<String> _availableTypes() {
+    final present = {
+      for (final pokemon in _controller.pokemons) ...pokemon.types,
+    };
+    return [
+      ...PokemonTypes.order.where(present.contains),
+      ...present.where((type) => !PokemonTypes.order.contains(type)),
+    ];
+  }
 
-    if (confirmed != true) return;
+  void _toggleSelection(MyPokemon pokemon) {
+    if (!_controller.toggleSelection(pokemon.id)) {
+      showAppSnack(
+        context,
+        'Compare no máximo ${PokedexController.maxComparison} Pokémon por vez.',
+      );
+    }
+  }
 
+  Future<void> _toggleFavorite(MyPokemon pokemon) async {
     try {
-      await widget.api.deletePokemon(pokemon.id);
-      if (!mounted) return;
-      setState(() {
-        _all.removeWhere((p) => p.id == pokemon.id);
-        _selected.remove(pokemon.id);
-      });
-      _snack('${pokemon.nickname} foi liberado.');
+      await _controller.toggleFavorite(pokemon);
     } on ApiException catch (e) {
-      _snack(e.message, error: true);
+      if (mounted) showAppSnack(context, e.message, error: true);
     }
   }
 
-  void _snack(String message, {bool error = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: error ? Colors.redAccent : null,
-      ),
-    );
+  Future<void> _release(MyPokemon pokemon) async {
+    if (!await confirmRelease(context, pokemon)) return;
+    try {
+      await _controller.release(pokemon);
+      if (mounted) showAppSnack(context, '${pokemon.nickname} foi solto.');
+    } on ApiException catch (e) {
+      if (mounted) showAppSnack(context, e.message, error: true);
+    }
   }
 
-  Future<void> _openDetail(MyPokemon pokemon) async {
-    final updated = await Navigator.of(context).push<MyPokemon>(
-      MaterialPageRoute(
-        builder: (_) => PokemonDetailScreen(api: widget.api, pokemon: pokemon),
-      ),
-    );
-    if (updated == null || !mounted) return;
-    setState(() {
-      final index = _all.indexWhere((p) => p.id == updated.id);
-      if (index >= 0) _all[index] = updated;
-    });
-  }
-
-  void _openComparison() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ComparisonScreen(
-          api: widget.api,
-          ids: _selected.toList(),
-        ),
-      ),
+  Future<void> _openFilters() {
+    return showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => _FilterSheet(controller: _controller),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Minha Pokedex'),
-        actions: [
-          IconButton(
-            tooltip: 'Recarregar',
-            onPressed: _loading ? null : reload,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      floatingActionButton: _selected.length >= 2
-          ? FloatingActionButton.extended(
-              onPressed: _openComparison,
-              icon: const Icon(Icons.compare_arrows),
-              label: Text('Comparar (${_selected.length})'),
-            )
-          : null,
-      body: Column(
-        children: [
-          _buildFilters(),
-          Expanded(child: _buildBody()),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilters() {
-    final types = _availableTypes;
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      elevation: 1,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final selection = _controller.selection;
+        return Stack(
           children: [
-            TextField(
-              controller: _searchController,
-              onChanged: (value) => setState(() => _query = value),
-              decoration: InputDecoration(
-                hintText: 'Buscar por apelido ou nome...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                      ),
-              ),
-            ),
-            if (types.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 38,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        label: const Text('Todos'),
-                        selected: _typeFilter == null,
-                        onSelected: (_) => setState(() => _typeFilter = null),
-                      ),
+            RefreshIndicator(
+              onRefresh: _controller.load,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: _buildHeader(selection.length),
                     ),
-                    for (final type in types)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: FilterChip(
-                          label: Text(PokemonTypes.labelOf(type)),
-                          selected: _typeFilter == type,
-                          selectedColor:
-                              PokemonTypes.colorOf(type).withValues(alpha: 0.3),
-                          onSelected: (selected) => setState(
-                            () => _typeFilter = selected ? type : null,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            if (_selected.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  children: [
-                    Text(
-                      '${_selected.length} selecionado(s) para comparar',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () => setState(_selected.clear),
-                      child: const Text('Limpar'),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (_error != null) {
-      return ErrorView(message: _error!, onRetry: reload);
-    }
-    if (_all.isEmpty) {
-      return const _EmptyState(
-        icon: Icons.catching_pokemon,
-        title: 'Sua colecao esta vazia',
-        subtitle: 'Use a aba "Buscar e Capturar" para adicionar Pokemons.',
-      );
-    }
-
-    final items = _filtered;
-    if (items.isEmpty) {
-      return const _EmptyState(
-        icon: Icons.filter_alt_off_outlined,
-        title: 'Nenhum resultado',
-        subtitle: 'Nenhum Pokemon salvo corresponde ao filtro atual.',
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: reload,
-      child: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 260,
-          mainAxisExtent: 232,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-        ),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final pokemon = items[index];
-          return _PokemonCard(
-            pokemon: pokemon,
-            selected: _selected.contains(pokemon.id),
-            onTap: () => _openDetail(pokemon),
-            onDelete: () => _confirmDelete(pokemon),
-            onSelectedChanged: (value) => setState(() {
-              if (value) {
-                _selected.add(pokemon.id);
-              } else {
-                _selected.remove(pokemon.id);
-              }
-            }),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _PokemonCard extends StatelessWidget {
-  const _PokemonCard({
-    required this.pokemon,
-    required this.selected,
-    required this.onTap,
-    required this.onDelete,
-    required this.onSelectedChanged,
-  });
-
-  final MyPokemon pokemon;
-  final bool selected;
-  final VoidCallback onTap;
-  final VoidCallback onDelete;
-  final ValueChanged<bool> onSelectedChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final primaryType =
-        pokemon.types.isEmpty ? 'normal' : pokemon.types.first;
-    final accent = PokemonTypes.colorOf(primaryType);
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: selected ? accent : Colors.transparent,
-          width: 2,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Stack(
-              children: [
-                Container(
-                  height: 96,
-                  color: accent.withValues(alpha: 0.18),
-                  alignment: Alignment.center,
-                  child: PokemonSprite(url: pokemon.spriteUrl, size: 84),
-                ),
-                Positioned(
-                  top: -4,
-                  left: -4,
-                  child: Checkbox(
-                    value: selected,
-                    onChanged: (value) => onSelectedChanged(value ?? false),
                   ),
-                ),
-                Positioned(
-                  top: 2,
-                  right: 2,
-                  child: IconButton(
-                    tooltip: 'Remover da colecao',
-                    icon: const Icon(Icons.delete_outline),
-                    color: Colors.redAccent,
-                    onPressed: onDelete,
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    pokemon.nickname,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    '${pokemon.name}  #${pokemon.pokemonId}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Nv. ${pokemon.level}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Wrap(
-                          spacing: 4,
-                          runSpacing: 2,
-                          children: [
-                            for (final type in pokemon.types)
-                              TypeChip(type: type, dense: true),
-                          ],
-                        ),
-                      ),
-                    ],
+                  ..._buildContent(),
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: selection.isEmpty ? 24 : 96),
                   ),
                 ],
               ),
             ),
+            if (selection.isNotEmpty)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 12,
+                child: _SelectionBar(
+                  count: selection.length,
+                  onCompare: selection.length >= 2 ? widget.onCompare : null,
+                  onClear: _controller.clearSelection,
+                ),
+              ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader(int selectedCount) {
+    final count = _controller.pokemons.length;
+    final types = _availableTypes();
+    final hasFilters =
+        _controller.onlyFavorites || _controller.sort != PokedexSort.recent;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BrandHeader(
+          action: IconButton(
+            tooltip: 'Ordenar e filtrar',
+            onPressed: _openFilters,
+            icon: Badge(
+              isLabelVisible: hasFilters,
+              backgroundColor: AppColors.brand,
+              smallSize: 8,
+              child: const Icon(Icons.tune_rounded),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text('Minha Pokédex', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(
+                color: AppColors.green,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$count ${count == 1 ? 'Pokémon salvo' : 'Pokémon salvos'}',
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+            const Spacer(),
+            if (selectedCount > 0)
+              Pill(
+                label: '$selectedCount Comp.',
+                icon: Icons.compare_arrows_rounded,
+                background: AppColors.blueSoft,
+                foreground: AppColors.blue,
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Buscar por nome ou apelido...',
+                  fillColor: AppColors.surface,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.field),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Limpar busca',
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            RoundIconButton(
+              icon: Icons.add_rounded,
+              tooltip: 'Capturar novo Pokémon',
+              onPressed: widget.onAdd,
+              background: AppColors.brand,
+              foreground: Colors.white,
+              size: 48,
+            ),
+          ],
+        ),
+        if (types.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _TypeFilterChip(
+                  label: 'Todos',
+                  icon: Icons.grid_view_rounded,
+                  selected: _typeFilter == null,
+                  onTap: () => setState(() => _typeFilter = null),
+                ),
+                for (final type in types)
+                  _TypeFilterChip(
+                    label: PokemonTypes.labelOf(type),
+                    icon: PokemonTypes.iconOf(type),
+                    iconColor: PokemonTypes.colorOf(type),
+                    selected: _typeFilter == type,
+                    onTap: () => setState(
+                      () => _typeFilter = _typeFilter == type ? null : type,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+      ],
+    );
+  }
+
+  List<Widget> _buildContent() {
+    if (!_controller.loaded && _controller.loading) {
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ];
+    }
+    if (_controller.error != null && _controller.pokemons.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: ErrorView(
+            message: _controller.error!,
+            onRetry: _controller.load,
+          ),
+        ),
+      ];
+    }
+    if (_controller.pokemons.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(
+            icon: Icons.catching_pokemon,
+            title: 'Sua Pokédex está vazia',
+            message:
+                'Busque um Pokémon pelo nome ou número oficial e capture o primeiro.',
+            actionLabel: 'Capturar Pokémon',
+            onAction: widget.onAdd,
+          ),
+        ),
+      ];
+    }
+
+    final items = _visible();
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    if (items.isEmpty) {
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(
+            icon: Icons.filter_alt_off_rounded,
+            title: 'Nenhum resultado',
+            message:
+                'Nenhum Pokémon da coleção corresponde aos filtros atuais.',
+          ),
+        ),
+      ];
+    }
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        sliver: SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 240,
+            mainAxisExtent: 150 + 108 * textScale,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final pokemon = items[index];
+            return PokemonGridCard(
+              pokemon: pokemon,
+              selected: _controller.isSelected(pokemon.id),
+              onOpen: () => widget.onOpenDetails(pokemon.id),
+              onToggleSelection: () => _toggleSelection(pokemon),
+              onToggleFavorite: () => _toggleFavorite(pokemon),
+              onRelease: () => _release(pokemon),
+            );
+          },
+        ),
+      ),
+    ];
+  }
+}
+
+class PokemonGridCard extends StatelessWidget {
+  const PokemonGridCard({
+    super.key,
+    required this.pokemon,
+    required this.selected,
+    required this.onOpen,
+    required this.onToggleSelection,
+    required this.onToggleFavorite,
+    required this.onRelease,
+  });
+
+  final MyPokemon pokemon;
+  final bool selected;
+  final VoidCallback onOpen;
+  final VoidCallback onToggleSelection;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback onRelease;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PokemonTypes.primaryColorOf(pokemon.types);
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: selected ? AppColors.blueSoft : AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+          color: selected ? AppColors.blue : AppColors.border,
+          width: selected ? 1.6 : 1,
+        ),
+        boxShadow: AppShadows.card,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          onTap: onOpen,
+          onLongPress: onToggleSelection,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      SpriteStage(
+                        url: pokemon.spriteUrl,
+                        color: accent,
+                        height: null,
+                        spriteSize: 96,
+                        radius: 14,
+                      ),
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: Row(
+                          children: [
+                            _SelectionDot(
+                              selected: selected,
+                              onTap: onToggleSelection,
+                            ),
+                            const SizedBox(width: 6),
+                            LevelBadge(level: pokemon.level),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: IconButton(
+                          tooltip: pokemon.isFavorite
+                              ? 'Remover dos favoritos'
+                              : 'Favoritar',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: onToggleFavorite,
+                          icon: Icon(
+                            pokemon.isFavorite
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            color: pokemon.isFavorite
+                                ? AppColors.amber
+                                : AppColors.subtle,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        PokemonFormat.displayName(pokemon.name),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      Text(
+                        '"${pokemon.nickname}"',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.muted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TypeChips(types: pokemon.types, dense: true),
+                    ],
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    _CardAction(
+                      icon: Icons.visibility_outlined,
+                      tooltip: 'Ver detalhes',
+                      onTap: onOpen,
+                    ),
+                    _CardAction(
+                      icon: Icons.delete_outline_rounded,
+                      tooltip: 'Soltar Pokémon',
+                      onTap: onRelease,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
+class _SelectionDot extends StatelessWidget {
+  const _SelectionDot({required this.selected, required this.onTap});
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 64, color: Colors.grey),
-            const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+    return Semantics(
+      checked: selected,
+      label: 'Selecionar para comparação',
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.brand : AppColors.surface,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: selected ? AppColors.brand : AppColors.border,
+              width: 1.5,
             ),
-          ],
+          ),
+          child: selected
+              ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _CardAction extends StatelessWidget {
+  const _CardAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      visualDensity: VisualDensity.compact,
+      iconSize: 18,
+      color: AppColors.muted,
+      icon: Icon(icon),
+    );
+  }
+}
+
+class _TypeFilterChip extends StatelessWidget {
+  const _TypeFilterChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+    this.iconColor,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color? iconColor;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? AppColors.brand : AppColors.surface,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected ? AppColors.brand : AppColors.border,
+          ),
+        ),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected
+                      ? Colors.white
+                      : (iconColor ?? AppColors.muted),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? Colors.white : AppColors.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.count,
+    required this.onCompare,
+    required this.onClear,
+  });
+
+  final int count;
+  final VoidCallback? onCompare;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+      decoration: BoxDecoration(
+        color: AppColors.navy,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x331E2636),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Limpar seleção',
+            onPressed: onClear,
+            icon: const Icon(
+              Icons.close_rounded,
+              color: Colors.white70,
+              size: 20,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              count == 1
+                  ? '1 Pokémon selecionado'
+                  : '$count Pokémon selecionados',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              shape: const StadiumBorder(),
+              disabledBackgroundColor: Colors.white24,
+            ),
+            onPressed: onCompare,
+            child: Text(onCompare == null ? 'Selecione +1' : 'Comparar'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterSheet extends StatelessWidget {
+  const _FilterSheet({required this.controller});
+
+  final PokedexController controller;
+
+  static const _labels = {
+    PokedexSort.recent: ('Mais recentes', Icons.schedule_rounded),
+    PokedexSort.favorites: ('Favoritos primeiro', Icons.star_rounded),
+    PokedexSort.level: ('Maior nível', Icons.trending_up_rounded),
+    PokedexSort.name: ('Nome (A–Z)', Icons.sort_by_alpha_rounded),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Ordenar coleção',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              for (final entry in _labels.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(entry.value.$2, color: AppColors.muted),
+                  title: Text(
+                    entry.value.$1,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  trailing: controller.sort == entry.key
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.brand,
+                        )
+                      : null,
+                  onTap: () => controller.updateFilters(sort: entry.key),
+                ),
+              const Divider(height: 24),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: AppColors.brand,
+                title: const Text(
+                  'Somente favoritos',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                value: controller.onlyFavorites,
+                onChanged: (value) =>
+                    controller.updateFilters(onlyFavorites: value),
+              ),
+            ],
+          ),
         ),
       ),
     );

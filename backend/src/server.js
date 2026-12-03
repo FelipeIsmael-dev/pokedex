@@ -1,46 +1,60 @@
-require('dotenv').config();
+const { loadAppConfig } = require('./config/env');
+const { createLogger } = require('./shared/logger');
+const { createContainer } = require('./container');
+const { createApp } = require('./app');
 
-const express = require('express');
-const cors = require('cors');
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 
-const pokemonsRouter = require('./routes/pokemons');
-const myPokemonsRouter = require('./routes/myPokemons');
+async function main() {
+  const config = loadAppConfig();
+  const logger = createLogger({ level: config.logLevel });
+  const container = createContainer({ config, logger });
 
-const app = express();
-const PORT = process.env.PORT || 3000;
+  try {
+    await container.assertSchemaReady();
+  } catch (error) {
+    await container.close();
+    throw error;
+  }
 
-// Allow-Origin: * so Flutter Web / browsers can call the API without proxying.
-app.use(cors({ origin: '*' }));
-app.use(express.json());
-
-app.get('/', (req, res) => {
-  res.json({
-    name: 'Pokedex BFF',
-    externalApi: process.env.POKEAPI_BASE_URL || 'https://pokeapi.co/api/v2',
-    endpoints: [
-      'GET    /api/pokemons/search/:nameOrId',
-      'GET    /api/my-pokemons',
-      'GET    /api/my-pokemons/:id',
-      'POST   /api/my-pokemons',
-      'PUT    /api/my-pokemons/:id',
-      'DELETE /api/my-pokemons/:id',
-      'GET    /api/my-pokemons/compare?ids=1,2',
-    ],
+  const app = createApp({ config, logger, services: container.services });
+  const server = app.listen(config.port, config.host, () => {
+    logger.info({ host: config.host, port: config.port, env: config.env }, 'pokedex api listening');
   });
-});
 
-app.use('/api/pokemons', pokemonsRouter);
-app.use('/api/my-pokemons', myPokemonsRouter);
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 20_000;
+  server.keepAliveTimeout = 5000;
 
-app.use((req, res) => {
-  res.status(404).json({ error: `Rota nao encontrada: ${req.method} ${req.originalUrl}` });
-});
+  let shuttingDown = false;
+  async function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info({ signal }, 'shutting down');
 
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Erro interno no servidor.' });
-});
+    const forceExit = setTimeout(() => {
+      logger.error('shutdown timed out');
+      process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    forceExit.unref();
 
-app.listen(PORT, () => {
-  console.log(`Pokedex BFF rodando em http://localhost:${PORT}`);
+    server.close(async () => {
+      await container.close().catch((error) => logger.error({ err: error }, 'failed to close pool'));
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
+    server.closeIdleConnections();
+  }
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  process.on('unhandledRejection', (reason) => {
+    logger.fatal({ err: reason }, 'unhandled rejection');
+    shutdown('unhandledRejection');
+  });
+}
+
+main().catch((error) => {
+  process.stderr.write(`Falha ao iniciar a API: ${error.message}\n`);
+  process.exit(1);
 });
