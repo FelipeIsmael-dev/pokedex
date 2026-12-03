@@ -4,6 +4,7 @@ const { idParamsSchema } = require('../../shared/validation');
 const {
   captureBodySchema,
   updateBodySchema,
+  patchBodySchema,
   listQuerySchema,
   compareQuerySchema,
 } = require('./collection.schemas');
@@ -18,6 +19,7 @@ function createCollectionRouter({ collectionService }) {
   router.get('/:id', validate({ params: idParamsSchema }), controller.getById);
   router.post('/', validate({ body: captureBodySchema }), controller.capture);
   router.put('/:id', validate({ params: idParamsSchema, body: updateBodySchema }), controller.update);
+  router.patch('/:id', validate({ params: idParamsSchema, body: patchBodySchema }), controller.update);
   router.delete('/:id', validate({ params: idParamsSchema }), controller.remove);
 
   return router;

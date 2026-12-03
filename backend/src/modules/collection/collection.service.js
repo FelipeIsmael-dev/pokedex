@@ -14,9 +14,9 @@ function createCollectionService({ collectionRepository, pokemonService }) {
     return pokemon;
   }
 
-  async function capture({ lookup, nickname, level, notes }) {
+  async function capture({ lookup, nickname, level, notes, isFavorite }) {
     const species = await pokemonService.search(lookup);
-    return collectionRepository.create({ species, nickname, level, notes });
+    return collectionRepository.create({ species, nickname, level, notes, isFavorite });
   }
 
   async function update(id, changes) {

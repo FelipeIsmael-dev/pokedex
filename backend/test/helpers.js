@@ -61,6 +61,7 @@ function createInMemoryRepository() {
       nickname: row.nickname,
       level: row.level,
       notes: row.notes,
+      isFavorite: row.isFavorite,
       spriteUrl: species.spriteUrl,
       artworkUrl: species.artworkUrl,
       types: species.types,
@@ -83,15 +84,25 @@ function createInMemoryRepository() {
     async findByIds(ids) {
       return ids.filter((id) => rows.has(id)).map((id) => toDto(rows.get(id)));
     },
-    async create({ species, nickname, level, notes }) {
+    async create({ species, nickname, level, notes, isFavorite }) {
       sequence += 1;
       const now = new Date();
-      rows.set(sequence, { id: sequence, species, nickname, level, notes, createdAt: now, updatedAt: now });
+      rows.set(sequence, {
+        id: sequence,
+        species,
+        nickname,
+        level,
+        notes,
+        isFavorite,
+        createdAt: now,
+        updatedAt: now,
+      });
       return toDto(rows.get(sequence));
     },
     async update(id, changes) {
       if (!rows.has(id)) return null;
-      Object.assign(rows.get(id), changes, { updatedAt: new Date() });
+      const defined = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+      Object.assign(rows.get(id), defined, { updatedAt: new Date() });
       return toDto(rows.get(id));
     },
     async remove(id) {

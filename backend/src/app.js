@@ -16,7 +16,7 @@ const BODY_LIMIT = '10kb';
 function createCorsMiddleware(origins) {
   return cors({
     origin: origins,
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type'],
     maxAge: 600,
   });

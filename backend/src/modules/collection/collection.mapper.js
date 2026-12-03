@@ -10,6 +10,7 @@ function toCapturedPokemon(row) {
     nickname: row.nickname,
     level: row.level,
     notes: row.notes,
+    isFavorite: row.is_favorite,
     spriteUrl: row.sprite_url,
     artworkUrl: row.artwork_url,
     types: row.types,

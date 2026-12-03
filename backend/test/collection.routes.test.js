@@ -41,8 +41,18 @@ describe('collection routes', () => {
       assert.equal(res.status, 201);
       assert.equal(res.body.name, 'charizard');
       assert.equal(res.body.notes, '');
+      assert.equal(res.body.isFavorite, false);
     });
 
+    it('accepts isFavorite on capture and rejects non-boolean values', async () => {
+      const favorite = await capture(app, { nameOrId: 'pikachu', nickname: 'A', level: 1, isFavorite: true });
+      assert.equal(favorite.status, 201);
+      assert.equal(favorite.body.isFavorite, true);
+
+      const invalid = await capture(app, { nameOrId: 'pikachu', nickname: 'A', level: 1, isFavorite: 'true' });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.body.details[0].field, 'body.isFavorite');
+    });
 
     const invalidBodies = [
       ['missing lookup', { nickname: 'A', level: 1 }, 'body.nameOrId'],
@@ -160,6 +170,31 @@ describe('collection routes', () => {
       assert.equal(removed.status, 204);
       assert.equal(removed.text, '');
       assert.equal((await request(app).get(`${BASE}/1`)).status, 404);
+    });
+
+    it('partially updates with PATCH, keeping the other fields', async () => {
+      await capture(app, { nameOrId: 'pikachu', nickname: 'Faísca', level: 50, notes: 'Rápido' });
+
+      const favorited = await request(app).patch(`${BASE}/1`).send({ isFavorite: true });
+      assert.equal(favorited.status, 200);
+      assert.equal(favorited.body.isFavorite, true);
+      assert.equal(favorited.body.nickname, 'Faísca');
+      assert.equal(favorited.body.level, 50);
+      assert.equal(favorited.body.notes, 'Rápido');
+
+      const leveled = await request(app).patch(`${BASE}/1`).send({ level: 51 });
+      assert.equal(leveled.body.level, 51);
+      assert.equal(leveled.body.isFavorite, true);
+    });
+
+    it('validates PATCH bodies', async () => {
+      await capture(app, { nameOrId: 'pikachu', nickname: 'Faísca', level: 50 });
+
+      assert.equal((await request(app).patch(`${BASE}/1`).send({})).status, 400);
+      assert.equal((await request(app).patch(`${BASE}/1`).send({ level: 0 })).status, 400);
+      assert.equal((await request(app).patch(`${BASE}/1`).send({ nickname: '  ' })).status, 400);
+      assert.equal((await request(app).patch(`${BASE}/1`).send({ id: 2 })).status, 400);
+      assert.equal((await request(app).patch(`${BASE}/9`).send({ isFavorite: true })).status, 404);
     });
 
     it('requires nickname and level on PUT', async () => {

@@ -38,6 +38,8 @@ const notesSchema = z
     'As anotações contêm caracteres inválidos.'
   );
 
+const isFavoriteSchema = z.boolean({ error: 'O campo isFavorite deve ser true ou false.' });
+
 const captureBodySchema = z
   .strictObject({
     pokemonId: pokemonIdSchema.optional(),
@@ -45,6 +47,7 @@ const captureBodySchema = z
     nickname: nicknameSchema,
     level: levelSchema,
     notes: notesSchema.default(''),
+    isFavorite: isFavoriteSchema.default(false),
   })
   .refine((body) => (body.pokemonId === undefined) !== (body.nameOrId === undefined), {
     message: 'Informe apenas um entre "pokemonId" e "nameOrId".',
@@ -59,7 +62,19 @@ const updateBodySchema = z.strictObject({
   nickname: nicknameSchema,
   level: levelSchema,
   notes: notesSchema.default(''),
+  isFavorite: isFavoriteSchema.default(false),
 });
+
+const patchBodySchema = z
+  .strictObject({
+    nickname: nicknameSchema.optional(),
+    level: levelSchema.optional(),
+    notes: notesSchema.optional(),
+    isFavorite: isFavoriteSchema.optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'Informe ao menos um campo para atualizar: nickname, level, notes ou isFavorite.',
+  });
 
 const listQuerySchema = z.strictObject({
   limit: z.coerce
@@ -99,6 +114,7 @@ const capturedPokemonSchema = z.strictObject({
   nickname: z.string().min(1).max(NICKNAME_MAX),
   level: levelSchema,
   notes: z.string().max(NOTES_MAX),
+  isFavorite: z.boolean(),
   spriteUrl: httpsUrlSchema.nullable(),
   artworkUrl: httpsUrlSchema.nullable(),
   types: z.array(slugSchema.max(30)).max(2),
@@ -136,6 +152,7 @@ const comparisonSchema = z.strictObject({
 module.exports = {
   captureBodySchema,
   updateBodySchema,
+  patchBodySchema,
   listQuerySchema,
   compareQuerySchema,
   capturedPokemonSchema,

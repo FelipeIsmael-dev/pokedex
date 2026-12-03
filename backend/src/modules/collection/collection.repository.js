@@ -2,9 +2,16 @@ const { withTransaction } = require('../../database/transaction');
 const { toCapturedPokemon } = require('./collection.mapper');
 
 const DETAIL_COLUMNS = `
-  id, pokemon_id, name, nickname, level, notes, sprite_url, artwork_url, height, weight,
+  id, pokemon_id, name, nickname, level, notes, is_favorite, sprite_url, artwork_url, height, weight,
   hp, attack, defense, special_attack, special_defense, speed, types, created_at, updated_at
 `;
+
+const UPDATABLE_COLUMNS = Object.freeze({
+  nickname: 'nickname',
+  level: 'level',
+  notes: 'notes',
+  isFavorite: 'is_favorite',
+});
 
 const SQL = {
   list: `
@@ -61,14 +68,8 @@ const SQL = {
       JOIN pokedex.pokemon_types t ON t.name = input.name
   `,
   insertCapture: `
-    INSERT INTO pokedex.captured_pokemons (species_id, nickname, level, notes)
-    VALUES ($1, $2, $3, $4)
-    RETURNING id
-  `,
-  updateCapture: `
-    UPDATE pokedex.captured_pokemons
-       SET nickname = $2, level = $3, notes = $4
-     WHERE id = $1
+    INSERT INTO pokedex.captured_pokemons (species_id, nickname, level, notes, is_favorite)
+    VALUES ($1, $2, $3, $4, $5)
     RETURNING id
   `,
   deleteCapture: `
@@ -81,6 +82,24 @@ const SQL = {
 async function findById(db, id) {
   const { rows } = await db.query(SQL.findById, [id]);
   return rows[0] ? toCapturedPokemon(rows[0]) : null;
+}
+
+function buildUpdate(id, changes) {
+  const assignments = [];
+  const values = [id];
+
+  for (const [field, column] of Object.entries(UPDATABLE_COLUMNS)) {
+    if (changes[field] === undefined) continue;
+    values.push(changes[field]);
+    assignments.push(`${column} = $${values.length}`);
+  }
+
+  if (assignments.length === 0) return null;
+
+  return {
+    text: `UPDATE pokedex.captured_pokemons SET ${assignments.join(', ')} WHERE id = $1 RETURNING id`,
+    values,
+  };
 }
 
 async function upsertSpecies(client, species) {
@@ -120,17 +139,26 @@ function createCollectionRepository({ pool }) {
       return rows.map(toCapturedPokemon);
     },
 
-    async create({ species, nickname, level, notes }) {
+    async create({ species, nickname, level, notes, isFavorite }) {
       return withTransaction(pool, async (client) => {
         await upsertSpecies(client, species);
-        const { rows } = await client.query(SQL.insertCapture, [species.pokemonId, nickname, level, notes]);
+        const { rows } = await client.query(SQL.insertCapture, [
+          species.pokemonId,
+          nickname,
+          level,
+          notes,
+          isFavorite,
+        ]);
         return findById(client, rows[0].id);
       });
     },
 
-    async update(id, { nickname, level, notes }) {
+    async update(id, changes) {
+      const query = buildUpdate(id, changes);
+      if (!query) return findById(pool, id);
+
       return withTransaction(pool, async (client) => {
-        const { rowCount } = await client.query(SQL.updateCapture, [id, nickname, level, notes]);
+        const { rowCount } = await client.query(query);
         return rowCount === 0 ? null : findById(client, id);
       });
     },
