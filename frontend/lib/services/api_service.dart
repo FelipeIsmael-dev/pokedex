@@ -28,6 +28,7 @@ class ApiService {
   final String _baseUrl;
 
   static const Duration _timeout = Duration(seconds: 15);
+  static const Map<String, String> _jsonHeaders = {'Content-Type': 'application/json'};
 
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri.parse('$_baseUrl$path').replace(queryParameters: query);
@@ -39,7 +40,7 @@ class ApiService {
       json = jsonDecode(body);
     } catch (_) {
       throw ApiException(
-        'Resposta invalida do servidor (status ${response.statusCode}).',
+        'Resposta inválida do servidor (status ${response.statusCode}).',
         statusCode: response.statusCode,
       );
     }
@@ -63,8 +64,8 @@ class ApiService {
       throw ApiException('Tempo esgotado ao falar com o backend.');
     } catch (_) {
       throw ApiException(
-        'Nao foi possivel conectar ao backend em $_baseUrl. '
-        'Verifique se o servidor esta rodando.',
+        'Não foi possível conectar ao backend em $_baseUrl. '
+        'Verifique se o servidor está rodando.',
       );
     }
   }
@@ -93,7 +94,7 @@ class ApiService {
       final response = await _client
           .post(
             _uri('/api/my-pokemons'),
-            headers: const {'Content-Type': 'application/json'},
+            headers: _jsonHeaders,
             body: jsonEncode(request.toJson()),
           )
           .timeout(_timeout);
@@ -106,17 +107,32 @@ class ApiService {
     required String nickname,
     required int level,
     required String notes,
+    required bool isFavorite,
   }) {
     return _guard(() async {
       final response = await _client
           .put(
             _uri('/api/my-pokemons/$id'),
-            headers: const {'Content-Type': 'application/json'},
+            headers: _jsonHeaders,
             body: jsonEncode({
               'nickname': nickname,
               'level': level,
               'notes': notes,
+              'isFavorite': isFavorite,
             }),
+          )
+          .timeout(_timeout);
+      return MyPokemon.fromJson(_decode(response) as Map<String, dynamic>);
+    });
+  }
+
+  Future<MyPokemon> setFavorite(int id, bool isFavorite) {
+    return _guard(() async {
+      final response = await _client
+          .patch(
+            _uri('/api/my-pokemons/$id'),
+            headers: _jsonHeaders,
+            body: jsonEncode({'isFavorite': isFavorite}),
           )
           .timeout(_timeout);
       return MyPokemon.fromJson(_decode(response) as Map<String, dynamic>);

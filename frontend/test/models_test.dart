@@ -55,8 +55,10 @@ void main() {
         'nickname': 'Faisca',
         'level': 42,
         'notes': 'Bom contra agua',
+        'isFavorite': false,
       });
       expect(pokemon.copyWith(level: 50).level, 50);
+      expect(pokemon.copyWith(isFavorite: true).isFavorite, isTrue);
     });
 
     test('PokemonComparison.fromJson marca o maior atributo', () {
@@ -139,6 +141,47 @@ void main() {
       final list = await api.fetchMyPokemons();
       expect(list, hasLength(1));
       expect(list.single.nickname, 'Faisca');
+      expect(list.single.isFavorite, isFalse);
+    });
+
+    test('favorita com PATCH enviando apenas isFavorite', () async {
+      final api = ApiService(
+        baseUrl: 'http://localhost:3000',
+        client: MockClient((request) async {
+          expect(request.method, 'PATCH');
+          expect(request.url.path, '/api/my-pokemons/7');
+          expect(jsonDecode(request.body), {'isFavorite': true});
+          return http.Response(
+            jsonEncode({
+              'id': 7,
+              'pokemonId': 25,
+              'name': 'pikachu',
+              'nickname': 'Faisca',
+              'level': 42,
+              'isFavorite': true,
+              'types': ['electric'],
+              'stats': {'hp': 35},
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+
+      final updated = await api.setFavorite(7, true);
+      expect(updated.isFavorite, isTrue);
+    });
+
+    test('aceita 204 sem corpo ao soltar um Pokemon', () async {
+      final api = ApiService(
+        baseUrl: 'http://localhost:3000',
+        client: MockClient((request) async {
+          expect(request.method, 'DELETE');
+          return http.Response('', 204);
+        }),
+      );
+
+      await api.deletePokemon(1);
     });
   });
 }

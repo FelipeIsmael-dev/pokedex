@@ -56,6 +56,7 @@ class _PokemonDetailScreenState extends State<PokemonDetailScreen> {
         nickname: _nicknameController.text.trim(),
         level: _level,
         notes: _notesController.text.trim(),
+        isFavorite: _pokemon.isFavorite,
       );
       if (!mounted) return;
       setState(() {
