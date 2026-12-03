@@ -4,7 +4,6 @@ import '../services/api_service.dart';
 import 'my_pokedex_screen.dart';
 import 'search_capture_screen.dart';
 
-/// Holds the two main tabs: the saved collection and the capture screen.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.api});
 
@@ -27,7 +26,6 @@ class _HomeShellState extends State<HomeShell> {
           MyPokedexScreen(key: _pokedexKey, api: widget.api),
           SearchCaptureScreen(
             api: widget.api,
-            // After a capture, refresh the collection and jump to it.
             onCaptured: () {
               _pokedexKey.currentState?.reload();
               setState(() => _index = 0);

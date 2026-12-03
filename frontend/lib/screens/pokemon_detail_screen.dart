@@ -7,8 +7,6 @@ import '../widgets/pokemon_sprite.dart';
 import '../widgets/stat_bar.dart';
 import '../widgets/type_chip.dart';
 
-/// Screen 3 - full details of a saved Pokemon with editable nickname,
-/// level and notes (PUT /api/my-pokemons/:id).
 class PokemonDetailScreen extends StatefulWidget {
   const PokemonDetailScreen({
     super.key,
@@ -85,7 +83,6 @@ class _PokemonDetailScreenState extends State<PokemonDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_pokemon.nickname),
-        // Hand the updated record back to the list screen.
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(_pokemon),

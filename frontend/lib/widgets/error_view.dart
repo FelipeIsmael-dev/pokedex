@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Centered error message with a retry button.
 class ErrorView extends StatelessWidget {
   const ErrorView({super.key, required this.message, this.onRetry});
 

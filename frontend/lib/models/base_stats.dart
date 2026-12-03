@@ -1,4 +1,3 @@
-/// Base stats returned by the backend for a Pokemon.
 class BaseStats {
   final int hp;
   final int attack;
@@ -37,7 +36,6 @@ class BaseStats {
         'speed': speed,
       };
 
-  /// Label/value pairs in the order the detail screen shows them.
   List<(String, int)> get entries => [
         ('HP', hp),
         ('Attack', attack),

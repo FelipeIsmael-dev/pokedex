@@ -9,8 +9,6 @@ import '../widgets/pokemon_sprite.dart';
 import '../widgets/stat_bar.dart';
 import '../widgets/type_chip.dart';
 
-/// Screen 4 - side by side comparison of the selected Pokemons, built from
-/// GET /api/my-pokemons/compare?ids=1,2
 class ComparisonScreen extends StatefulWidget {
   const ComparisonScreen({super.key, required this.api, required this.ids});
 
@@ -84,7 +82,6 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
     );
   }
 
-  /// Sprites and names of every Pokemon being compared.
   Widget _buildHeader(List<MyPokemon> pokemons) {
     return Card(
       child: Padding(
@@ -129,7 +126,6 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
     );
   }
 
-  /// One stat with a bar per Pokemon; the highest one is highlighted.
   Widget _buildStatCard(ComparisonRow row, List<MyPokemon> pokemons) {
     final scale = row.stat == 'level' ? 100 : 200;
 
@@ -172,7 +168,6 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
     return PokemonTypes.colorOf(type);
   }
 
-  /// Counts how many stats each Pokemon leads, as a quick summary.
   Widget _buildWinnerCard(PokemonComparison result) {
     final wins = <int, int>{};
     for (final row in result.comparison) {

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Colors and labels for the Pokemon types, used by the chips and filters.
 class PokemonTypes {
   static const Map<String, Color> colors = {
     'normal': Color(0xFF9FA19F),
@@ -23,7 +22,6 @@ class PokemonTypes {
     'fairy': Color(0xFFEF70EF),
   };
 
-  /// Types offered as quick filters on the home screen.
   static const List<String> quickFilters = [
     'fire',
     'water',

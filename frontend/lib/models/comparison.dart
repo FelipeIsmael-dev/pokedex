@@ -1,6 +1,5 @@
 import 'my_pokemon.dart';
 
-/// One Pokemon's value for a single stat inside a comparison.
 class ComparisonValue {
   final int id;
   final String nickname;
@@ -24,7 +23,6 @@ class ComparisonValue {
   }
 }
 
-/// One row of the comparison: a stat and every Pokemon's value for it.
 class ComparisonRow {
   final String stat;
   final int max;
@@ -58,7 +56,6 @@ class ComparisonRow {
   String get label => _labels[stat] ?? stat;
 }
 
-/// Response of GET /api/my-pokemons/compare?ids=1,2
 class PokemonComparison {
   final List<MyPokemon> pokemons;
   final List<ComparisonRow> comparison;

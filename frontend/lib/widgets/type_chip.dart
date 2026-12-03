@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/pokemon_types.dart';
 
-/// Small colored badge with the Pokemon type name.
 class TypeChip extends StatelessWidget {
   const TypeChip({super.key, required this.type, this.dense = false});
 

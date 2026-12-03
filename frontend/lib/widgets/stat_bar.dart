@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Label + LinearProgressIndicator + value, used on the detail and
-/// comparison screens. [max] is the scale the bar is drawn against.
 class StatBar extends StatelessWidget {
   const StatBar({
     super.key,

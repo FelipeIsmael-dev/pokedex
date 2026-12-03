@@ -8,8 +8,6 @@ import '../widgets/pokemon_sprite.dart';
 import '../widgets/stat_bar.dart';
 import '../widgets/type_chip.dart';
 
-/// Screen 2 - searches the PokeAPI through our backend and saves the
-/// Pokemon to the collection with nickname, level and battle notes.
 class SearchCaptureScreen extends StatefulWidget {
   const SearchCaptureScreen({
     super.key,
@@ -63,7 +61,6 @@ class _SearchCaptureScreenState extends State<SearchCaptureScreen> {
       setState(() {
         _preview = result;
         _searching = false;
-        // Pre-fill the nickname with the official name as a starting point.
         if (_nicknameController.text.trim().isEmpty) {
           _nicknameController.text = result.name;
         }

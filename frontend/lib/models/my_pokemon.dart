@@ -1,6 +1,5 @@
 import 'base_stats.dart';
 
-/// A Pokemon saved in the user's collection (GET/POST/PUT /api/my-pokemons).
 class MyPokemon {
   final int id;
   final int pokemonId;
@@ -57,7 +56,6 @@ class MyPokemon {
     );
   }
 
-  /// Payload for PUT /api/my-pokemons/:id
   Map<String, dynamic> toJson() => {
         'nickname': nickname,
         'level': level,

@@ -9,7 +9,6 @@ import '../models/comparison.dart';
 import '../models/my_pokemon.dart';
 import '../models/pokemon_preview.dart';
 
-/// Thrown for every failure the UI should show as a message.
 class ApiException implements Exception {
   final String message;
   final int? statusCode;
@@ -20,8 +19,6 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Single entry point for every call to our own backend (the BFF).
-/// The app never talks to the PokeAPI directly.
 class ApiService {
   ApiService({http.Client? client, String? baseUrl})
       : _client = client ?? http.Client(),
@@ -35,7 +32,6 @@ class ApiService {
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri.parse('$_baseUrl$path').replace(queryParameters: query);
 
-  /// Decodes the body and turns any non-2xx answer into an [ApiException].
   dynamic _decode(http.Response response) {
     final body = response.body.isEmpty ? '{}' : response.body;
     dynamic json;
@@ -73,7 +69,6 @@ class ApiService {
     }
   }
 
-  /// GET /api/pokemons/search/:nameOrId
   Future<PokemonPreview> searchPokemon(String nameOrId) {
     return _guard(() async {
       final response = await _client
@@ -83,7 +78,6 @@ class ApiService {
     });
   }
 
-  /// GET /api/my-pokemons
   Future<List<MyPokemon>> fetchMyPokemons() {
     return _guard(() async {
       final response = await _client.get(_uri('/api/my-pokemons')).timeout(_timeout);
@@ -94,7 +88,6 @@ class ApiService {
     });
   }
 
-  /// POST /api/my-pokemons
   Future<MyPokemon> capturePokemon(CaptureRequest request) {
     return _guard(() async {
       final response = await _client
@@ -108,7 +101,6 @@ class ApiService {
     });
   }
 
-  /// PUT /api/my-pokemons/:id
   Future<MyPokemon> updatePokemon(
     int id, {
     required String nickname,
@@ -131,7 +123,6 @@ class ApiService {
     });
   }
 
-  /// DELETE /api/my-pokemons/:id
   Future<void> deletePokemon(int id) {
     return _guard(() async {
       final response =
@@ -140,7 +131,6 @@ class ApiService {
     });
   }
 
-  /// GET /api/my-pokemons/compare?ids=1,2
   Future<PokemonComparison> compare(List<int> ids) {
     return _guard(() async {
       final response = await _client

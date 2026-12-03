@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Network sprite with its own loading and error states.
 class PokemonSprite extends StatelessWidget {
   const PokemonSprite({super.key, required this.url, this.size = 72});
 

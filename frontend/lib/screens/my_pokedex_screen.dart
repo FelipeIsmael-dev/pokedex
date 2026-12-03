@@ -9,8 +9,6 @@ import '../widgets/type_chip.dart';
 import 'comparison_screen.dart';
 import 'pokemon_detail_screen.dart';
 
-/// Screen 1 - lists the saved collection (read), deletes entries and
-/// selects which Pokemons go to the comparison screen.
 class MyPokedexScreen extends StatefulWidget {
   const MyPokedexScreen({super.key, required this.api});
 
@@ -52,7 +50,6 @@ class MyPokedexScreenState extends State<MyPokedexScreen> {
       if (!mounted) return;
       setState(() {
         _all = pokemons;
-        // Drop selections that no longer exist.
         _selected.removeWhere((id) => !pokemons.any((p) => p.id == id));
         _loading = false;
       });
@@ -65,7 +62,6 @@ class MyPokedexScreenState extends State<MyPokedexScreen> {
     }
   }
 
-  /// Applies the nickname/name search and the type filter.
   List<MyPokemon> get _filtered {
     final q = _query.trim().toLowerCase();
     return _all.where((p) {
@@ -78,7 +74,6 @@ class MyPokedexScreenState extends State<MyPokedexScreen> {
     }).toList();
   }
 
-  /// Only the types actually present in the collection are offered.
   List<String> get _availableTypes {
     final types = <String>{};
     for (final p in _all) {
