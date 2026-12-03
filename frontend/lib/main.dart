@@ -2,40 +2,25 @@ import 'package:flutter/material.dart';
 
 import 'screens/home_shell.dart';
 import 'services/api_service.dart';
+import 'state/pokedex_controller.dart';
+import 'theme/app_theme.dart';
 
 void main() {
-  runApp(PokedexApp(api: ApiService()));
+  runApp(PokedexApp(controller: PokedexController(ApiService())));
 }
 
 class PokedexApp extends StatelessWidget {
-  const PokedexApp({super.key, required this.api});
+  const PokedexApp({super.key, required this.controller});
 
-  final ApiService api;
+  final PokedexController controller;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFFE3350D),
-      brightness: Brightness.light,
-    );
-
     return MaterialApp(
-      title: 'Minha Pokedex',
+      title: 'Pokédex',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: scheme,
-        useMaterial3: true,
-        appBarTheme: AppBarTheme(
-          backgroundColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
-          elevation: 0,
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-          isDense: true,
-        ),
-      ),
-      home: HomeShell(api: api),
+      theme: AppTheme.light(),
+      home: HomeShell(controller: controller),
     );
   }
 }
